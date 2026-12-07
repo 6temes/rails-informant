@@ -67,7 +67,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       # Node 24 treats a bare directory argument as a single test file, so the
       # glob is quoted for Node to expand.
