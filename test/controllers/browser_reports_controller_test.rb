@@ -205,6 +205,39 @@ class RailsInformant::BrowserReportsControllerTest < ActionDispatch::Integration
     assert_response :no_content
   end
 
+  test "with browser_require_user on, a context rendered for no user is refused" do
+    RailsInformant.config.browser_require_user = true
+
+    assert_no_difference -> { RailsInformant::ErrorGroup.count } do
+      post_reports report
+    end
+
+    assert_response :forbidden
+  end
+
+  test "with browser_require_user on, a fresh context for a user is recorded with that user" do
+    blob = context_blob(request_id: "req-render", user_context: { id: 7 })
+    RailsInformant.config.browser_require_user = true
+
+    assert_difference -> { RailsInformant::ErrorGroup.count } => 1 do
+      post_reports report("context" => blob)
+    end
+
+    assert_response :no_content
+    assert_equal({ "id" => 7 }, RailsInformant::Occurrence.last.user_context)
+  end
+
+  test "with browser_require_user on, a context for a user rendered over 24 hours ago is refused" do
+    old = travel_to(25.hours.ago) { context_blob(request_id: "req-old", user_context: { id: 7 }) }
+    RailsInformant.config.browser_require_user = true
+
+    assert_no_difference -> { RailsInformant::ErrorGroup.count } do
+      post_reports report("context" => old)
+    end
+
+    assert_response :forbidden
+  end
+
   test "an empty reports array answers 204" do
     post_reports
 

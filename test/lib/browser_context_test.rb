@@ -47,6 +47,34 @@ class RailsInformant::BrowserContextTest < ActiveSupport::TestCase
     assert_nil context.request_id
   end
 
+  test "with browser_require_user on, a request with no user gets no context" do
+    RailsInformant.config.browser_require_user = true
+
+    [ nil, {}, { id: nil }, { id: "" } ].each do |user_context|
+      assert_nil generate(user_context:), user_context.inspect
+    end
+  end
+
+  test "with browser_require_user on, a context for a user verifies" do
+    RailsInformant.config.browser_require_user = true
+
+    assert_equal USER, RailsInformant::BrowserContext.verify(generate).user_context
+  end
+
+  test "with browser_require_user on, a context rendered for no user does not verify" do
+    blobs = [ nil, {}, { id: nil } ].map { generate(user_context: it) }
+    RailsInformant.config.browser_require_user = true
+
+    blobs.each { assert_nil RailsInformant::BrowserContext.verify(it) }
+  end
+
+  test "with browser_require_user on, a context for a user rendered over 24 hours ago does not verify" do
+    RailsInformant.config.browser_require_user = true
+    blob = travel_to(25.hours.ago) { generate }
+
+    assert_nil RailsInformant::BrowserContext.verify(blob)
+  end
+
   test "the blob does not expose the user in readable form" do
     decoded = generate.split("--").map { Base64.strict_decode64(it) }.join
 
@@ -56,8 +84,8 @@ class RailsInformant::BrowserContextTest < ActiveSupport::TestCase
 
   private
 
-  def generate
-    RailsInformant::Current.user_context = { class: "User", email: "jane@example.com", id: 7 }
+  def generate(user_context: { class: "User", email: "jane@example.com", id: 7 })
+    RailsInformant::Current.user_context = user_context
     RailsInformant::BrowserContext.generate ActionDispatch::TestRequest.create("action_dispatch.request_id" => "req-render")
   ensure
     RailsInformant::Current.user_context = nil

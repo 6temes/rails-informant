@@ -39,6 +39,26 @@ class RailsInformant::BrowserHelperTest < ActionView::TestCase
     assert_includes script.text, "import('rails_informant')"
   end
 
+  test "with browser_require_user on, a page rendered for no user gets nothing" do
+    RailsInformant.config.capture_browser_errors = true
+    RailsInformant.config.browser_require_user = true
+
+    assert_equal "[]", HostController.render(inline: "[<%= informant_browser_tag %>]")
+  end
+
+  test "with browser_require_user on, a page rendered for a user gets the tag" do
+    RailsInformant.config.capture_browser_errors = true
+    RailsInformant.config.browser_require_user = true
+    RailsInformant::Current.user_context = { id: 7 }
+
+    fragment = Nokogiri::HTML5.fragment(render(inline: "<%= informant_browser_tag %>"))
+
+    blob = fragment.at_css('meta[name="informant-browser"]')["content"]
+    assert_equal({ "id" => 7 }, RailsInformant::BrowserContext.verify(blob).user_context)
+    assert fragment.at_css('meta[name="informant-browser-endpoint"]')
+    assert fragment.at_css("script")
+  end
+
   test "tells the client whether the app has inline scripts of its own" do
     RailsInformant.config.capture_browser_errors = true
 

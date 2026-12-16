@@ -2,6 +2,7 @@ module RailsInformant
   class Configuration
     attr_accessor :browser_inline_scripts,
                   :browser_new_group_limit,
+                  :browser_require_user,
                   :capture_browser_errors,
                   :capture_errors,
                   :capture_runner_errors,
@@ -22,6 +23,7 @@ module RailsInformant
       @app_name = ENV["INFORMANT_APP_NAME"]
       @browser_inline_scripts = ENV.fetch("INFORMANT_BROWSER_INLINE_SCRIPTS", "true") != "false"
       @browser_new_group_limit = ENV.fetch("INFORMANT_BROWSER_NEW_GROUP_LIMIT", "50").to_i
+      @browser_require_user = ENV["INFORMANT_BROWSER_REQUIRE_USER"] == "true"
       @capture_browser_errors = ENV["INFORMANT_CAPTURE_BROWSER_ERRORS"] == "true"
       @capture_errors = ENV.fetch("INFORMANT_CAPTURE_ERRORS", "true") != "false"
       @capture_runner_errors = ENV.fetch("INFORMANT_CAPTURE_RUNNER_ERRORS", "true") != "false"

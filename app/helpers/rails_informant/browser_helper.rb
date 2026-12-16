@@ -23,9 +23,10 @@ module RailsInformant
     # initializer, which runs after the engine's.
     def informant_browser_tag
       return unless RailsInformant.config.capture_browser_errors
+      context = RailsInformant::BrowserContext.generate(request) or return
 
       safe_join [
-        tag.meta(name: "informant-browser", content: RailsInformant::BrowserContext.generate(request)),
+        tag.meta(name: "informant-browser", content: context),
         tag.meta(name: "informant-browser-endpoint", content: rails_informant.browser_reports_path),
         tag.meta(name: "informant-browser-inline-scripts", content: RailsInformant.config.browser_inline_scripts.to_s),
         javascript_tag(EARLY_HOOK, nonce: true)
