@@ -128,21 +128,87 @@ class RailsInformant::BrowserReportsControllerTest < ActionDispatch::Integration
     assert_equal "req-render", occurrence.request_id
   end
 
-  test "a tampered or day-old blob records the report without user or rendering request ID" do
-    fresh = context_blob(request_id: "req-render", user_context: { id: 7 })
-    tampered = fresh.sub(/\A./) { it == "A" ? "B" : "A" }
+  test "a blob from a page rendered for nobody records the report without a user" do
+    RailsInformant.stubs(:current_git_sha).returns("abc1234")
+
+    assert_difference -> { RailsInformant::ErrorGroup.count } => 1 do
+      post_reports report("context" => context_blob(request_id: "req-render", user_context: nil))
+    end
+
+    assert_response :no_content
+    occurrence = RailsInformant::Occurrence.last
+    assert_nil occurrence.user_context
+    assert_equal "abc1234", occurrence.git_sha
+    assert_equal "req-render", occurrence.request_id
+  end
+
+  test "a day-old blob still records the report, without user or rendering request ID" do
     old = travel_to(25.hours.ago) { context_blob(request_id: "req-old", user_context: { id: 7 }) }
 
-    [ tampered, old ].each do |blob|
-      assert_difference -> { RailsInformant::ErrorGroup.count } => 1 do
-        post_reports report("context" => blob, "message" => "failure #{blob == old ? "old" : "tampered"}",
-          "request_id" => "forged", "user_context" => { "id" => 1 })
+    assert_difference -> { RailsInformant::ErrorGroup.count } => 1 do
+      post_reports report("context" => old, "request_id" => "forged", "user_context" => { "id" => 1 })
+    end
+
+    assert_response :no_content
+    occurrence = RailsInformant::Occurrence.last
+    assert_nil occurrence.user_context
+    assert_nil occurrence.request_id
+  end
+
+  test "a report without a context is refused with 403 and records nothing" do
+    assert_no_difference -> { RailsInformant::ErrorGroup.count } do
+      post_reports report.except("context")
+    end
+
+    assert_response :forbidden
+    assert_empty response.body
+  end
+
+  test "a context that does not verify is refused and records nothing" do
+    blob = context_blob(request_id: "req-render", user_context: { id: 7 })
+    other_purpose = ActiveSupport::MessageEncryptor
+      .new(Rails.application.key_generator.generate_key("informant_browser", 32), serializer: :json)
+      .encrypt_and_sign({ "rendered_at" => Time.current.iso8601(6) }, purpose: :something_else)
+
+    [ blob.sub(/\A./) { it == "A" ? "B" : "A" }, other_purpose, { "user_context" => { "id" => 1 } }, 42, nil ].each do |context|
+      assert_no_difference -> { RailsInformant::ErrorGroup.count } do
+        post_reports report("context" => context)
       end
 
-      occurrence = RailsInformant::Occurrence.last
-      assert_nil occurrence.user_context
-      assert_nil occurrence.request_id
+      assert_response :forbidden, context.inspect
     end
+  end
+
+  test "one report without a valid context refuses the whole request" do
+    assert_no_difference -> { RailsInformant::ErrorGroup.count } do
+      post_reports report, report("message" => "second").except("context")
+    end
+
+    assert_response :forbidden
+  end
+
+  test "reports that would not be recorded need no context" do
+    assert_difference -> { RailsInformant::ErrorGroup.count } => 1 do
+      post_reports report, { "message" => "no name" }, { "name" => "Error" }, "not a report"
+    end
+
+    assert_response :no_content
+  end
+
+  test "reports past the first 10 are not checked" do
+    reports = ("a".."j").map { report("message" => "failure #{it}") }
+
+    assert_difference -> { RailsInformant::ErrorGroup.count } => 10 do
+      post_reports(*reports, report.except("context"))
+    end
+
+    assert_response :no_content
+  end
+
+  test "an empty reports array answers 204" do
+    post_reports
+
+    assert_response :no_content
   end
 
   test "with browser capture off the route does not exist" do
@@ -187,6 +253,10 @@ class RailsInformant::BrowserReportsControllerTest < ActionDispatch::Integration
     post_reports report, headers: { "Content-Type" => "application/json", "Sec-Fetch-Site" => "cross-site" }
     assert_response :forbidden
     assert_equal expected, security_headers
+
+    post_reports report.except("context")
+    assert_response :forbidden
+    assert_equal expected, security_headers
   end
 
   private
@@ -205,6 +275,7 @@ class RailsInformant::BrowserReportsControllerTest < ActionDispatch::Integration
 
   def report(overrides = {})
     {
+      "context" => context_blob(request_id: "req-render", user_context: nil),
       "kind" => "error",
       "message" => "Cannot read properties of null (reading 'value')",
       "name" => "TypeError",
