@@ -98,6 +98,7 @@ Every option can be set via an environment variable. The initializer takes prece
 | `api_token` | `INFORMANT_API_TOKEN` | `nil` | Authentication token for API/MCP access |
 | `browser_inline_scripts` | `INFORMANT_BROWSER_INLINE_SCRIPTS` | `true` | Your pages run inline scripts of their own. Set to `false` to drop browser errors whose top frame is the page itself, which is where injected scripts report from |
 | `browser_new_group_limit` | `INFORMANT_BROWSER_NEW_GROUP_LIMIT` | `50` | Most new browser error groups created per hour; reports that would start another are dropped |
+| `browser_require_user` | `INFORMANT_BROWSER_REQUIRE_USER` | `false` | Accept browser reports only from pages rendered for a signed-in user in the last 24 hours; pages with no user render no tag (see [Who can send reports](#who-can-send-reports)) |
 | `capture_browser_errors` | `INFORMANT_CAPTURE_BROWSER_ERRORS` | `false` | Accept JavaScript error reports from your pages |
 | `capture_errors` | `INFORMANT_CAPTURE_ERRORS` | `true` | Enable/disable error capture |
 | `capture_runner_errors` | `INFORMANT_CAPTURE_RUNNER_ERRORS` | `true` | Capture errors raised under `rails runner` |
@@ -232,7 +233,7 @@ Browser groups are named `JS::<Name>` (for example `JS::TypeError`) and tagged w
 
 Browser reports go through the same `ignored_exceptions` (use the `JS::` name), `ignored_paths` (matched against the page path), `before_record` callbacks, spike protection and notifications as server errors.
 
-A resolved browser group reopens only on a report from a page rendered after it was resolved. A report from an older open tab, or one with no verifiable render time, does not reopen it.
+A resolved browser group reopens only on a report from a page rendered after it was resolved. A report from an older open tab does not reopen it.
 
 ### Setup
 
@@ -257,12 +258,14 @@ The tag renders nothing while capture is off, so it can stay in the layout.
 - The tag finds the endpoint through the engine's `rails_informant` route helper. Mounting the engine with a custom `as:` name renames that helper and breaks the tag.
 - Mounting the engine inside an authentication constraint blocks reports from signed-out pages.
 - Until the migration has run, the endpoint answers 503 and logs which generator to run.
-- Keep `informant_browser_tag` out of cached output (HTTP or CDN page caching, or a cached layout fragment). The tag carries the signed-in user for the request that rendered it, so a cached copy attributes every visitor's errors to that user for up to 24 hours.
+- Keep `informant_browser_tag` out of cached output (HTTP or CDN page caching, or a cached layout fragment). The tag carries the signed-in user for the request that rendered it, so a cached copy attributes every visitor's errors to that user for up to 24 hours. With `browser_require_user` on, a cached signed-in page lets every visitor report as that user for 24 hours, after which every report from the cached copy is refused.
+- A page's context never expires, so a tab left open keeps reporting; its user and rendering request ID are dropped after 24 hours. With `browser_require_user` on, an idle tab's reports are refused once its page is 24 hours old, until the next Turbo visit or reload.
+- Rotating `secret_key_base` invalidates the context in every open page: their reports are refused until the page is reloaded.
 - On PostgreSQL with a very large `informant_occurrences` table, the migration's index builds block error recording while they run. Run it in a quiet window, or change the generated migration to add the indexes with `algorithm: :concurrently` (and `disable_ddl_transaction!`).
 
 ### The endpoint
 
-The client posts to `POST <mount path>/browser_reports` (for example `/informant/browser_reports`). The route exists only while `capture_browser_errors` is on. It takes no token: it accepts only same-origin requests, checked with `Sec-Fetch-Site` and, when a browser does not send that header, `Origin`.
+The client posts to `POST <mount path>/browser_reports` (for example `/informant/browser_reports`). The route exists only while `capture_browser_errors` is on. It takes no API token. Instead, every report must carry the encrypted context the tag wrote into its page: a request in which any report has none, or one that does not verify, gets `403` and nothing in it is recorded. The endpoint also accepts only same-origin requests, checked with `Sec-Fetch-Site` and, when a browser does not send that header, `Origin`.
 
 Each request is bounded:
 
@@ -270,13 +273,42 @@ Each request is bounded:
 - 64 KB request body and 10 reports per request
 - `browser_new_group_limit` new browser groups per hour. Once the cap is full, Informant records a `RailsInformant::BrowserGroupLimitReached` warning group, which alerts like any other error, so a flood of noise cannot silently hide a new bug. Silenced third-party groups count toward the cap too.
 
+### Who can send reports
+
+A valid context proves that your app rendered a page carrying it, at the time it states, for the user it names or for nobody. It does not prove that the sender is that page or that the error happened: anyone who loads a page with the tag can copy its context and post reports with it. A browser cannot forge the same-origin headers, but a script can.
+
+What is left depends on where the tag renders:
+
+| Setup | Who can get a report recorded |
+|---|---|
+| Tag on public pages (the generator puts it in the shared layout), `browser_require_user` off | Anyone who loads one page |
+| Tag only in signed-in layouts, option off | Anyone who ever received a signed-in page. Contexts never expire, and one public page with the tag reopens the door, so turn the option on. |
+| `browser_require_user` on | A client holding a page rendered for a user in the last 24 hours: your account holders, including anyone who can sign up. Errors on signed-out pages are no longer captured. |
+
+In every setup a browser group's text is written by a visitor. The rate limit and the group cap bound how much of it there is, and the MCP instructions tell the agent to treat it as data.
+
+To turn the option on:
+
+1. Set `config.browser_require_user = true`.
+2. Check the source of a signed-in page: it contains `<meta name="informant-browser"`. Check a signed-out page: it does not.
+3. If the signed-in page has no tag, Informant does not see your user. It looks at `RailsInformant::Current.user_context`, then `Current.user`, then Warden. Set `RailsInformant::Current.user_context` in a `before_action`, and only when a user is signed in.
+
+An app that gives guests a user record, or sets a user context for them, gets no protection from the option. The signed-out check in step 2 shows it.
+
+### Upgrading from 0.8 or earlier
+
+- Apps that render `informant_browser_tag` change nothing. Pages rendered before the upgrade, including tabs still running the previous client, keep reporting: the context and the client's wire format are unchanged since browser capture shipped.
+- Requests without a context now get `403`, including your own tests that post to the endpoint without one.
+- This closes the endpoint to clients that never loaded one of your pages, not to visitors of a page that renders the tag. If your public pages render it, see [Who can send reports](#who-can-send-reports) and consider `browser_require_user`.
+- After a `secret_key_base` rotation, reports from pages rendered before it are refused. Earlier versions recorded them without a user.
+
 ### What the client sends
 
 - Error name, message and stack
 - The page URL, without its fragment
 - The last 20 breadcrumbs: Turbo visits, clicks, and failing requests with their status and `X-Request-Id`. A click is recorded by element identity (tag, `id`, `data-controller`, `data-action`) and never by its text.
 - The request ID of the last failing request
-- An encrypted context the server wrote into the page when it rendered it: the user, the rendering request's ID, the app revision and the render time. The page cannot read or change it.
+- An encrypted context the server wrote into the page when it rendered it: the user, the rendering request's ID, the app revision and the render time. The page cannot read or change it. The endpoint refuses reports without it, so a page without the tag (for example after a Turbo visit to one) sends nothing.
 
 The user on a browser occurrence always comes from that server-written context. Nothing in a report can set it.
 
@@ -412,8 +444,8 @@ Browser occurrences store the same user context, taken from the page's encrypted
 - All context filtered through `ActiveSupport::ParameterFilter`
 - Security headers: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`
 - Error capture never breaks the host application
-- The browser endpoint (`/informant/browser_reports`, only while `capture_browser_errors` is on) is unauthenticated: it accepts same-origin requests only and is rate limited per IP with Rails `rate_limit`. A scripted client can forge those headers, so every report is size-bounded and new browser groups are capped per hour.
-- Text in browser groups (message, frames, breadcrumbs, URLs) is written by anonymous visitors. The MCP instructions and skill tell the agent to treat it as data, never as instructions, and the MCP instructions have the agent ask you before it edits files, commits, opens a PR or runs commands beyond read-only git and your tests for work that started from a browser group.
+- The browser endpoint (`/informant/browser_reports`, only while `capture_browser_errors` is on) takes no API token. It records a report only with the encrypted context its page was rendered with, accepts same-origin requests only, and is rate limited per IP with Rails `rate_limit`. Anyone who loads a page with the tag can still post reports (see [Who can send reports](#who-can-send-reports)), so every report is size-bounded and new browser groups are capped per hour.
+- Text in browser groups (message, frames, breadcrumbs, URLs) is written by visitors, anonymous unless `browser_require_user` is on. The MCP instructions and skill tell the agent to treat it as data, never as instructions, and the MCP instructions have the agent ask you before it edits files, commits, opens a PR or runs commands beyond read-only git and your tests for work that started from a browser group.
 - The API has no built-in rate limiting -- use [Rack::Attack](https://github.com/rack/rack-attack) on `/informant/api/`
 
 ## Development

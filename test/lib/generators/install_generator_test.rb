@@ -42,6 +42,7 @@ class RailsInformant::InstallGeneratorTest < Rails::Generators::TestCase
       assert_includes content, "RailsInformant.configure"
       assert_includes content, "config.api_token"
       assert_includes content, "config.capture_errors"
+      assert_includes content, "# config.browser_require_user = true"
     end
   end
 

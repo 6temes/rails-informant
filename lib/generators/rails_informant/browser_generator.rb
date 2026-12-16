@@ -77,6 +77,10 @@ module RailsInformant
       say "  3. Load a page and check the browser console and network panel"
       say "     for the rails_informant module."
       say ""
+      say "  4. If every page worth capturing is behind sign-in, set"
+      say "     config.browser_require_user = true so visitors who never signed"
+      say "     in cannot send reports. See the README's browser errors section."
+      say ""
     end
 
     private
