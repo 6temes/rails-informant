@@ -298,7 +298,8 @@ An app that gives guests a user record, or sets a user context for them, gets no
 
 ### Upgrading from 0.8 or earlier
 
-- Apps that render `informant_browser_tag` change nothing. Pages rendered before the upgrade, including tabs still running the previous client, keep reporting: the context and the client's wire format are unchanged since browser capture shipped.
+- Apps that render `informant_browser_tag` change nothing. Pages rendered before the upgrade, including tabs still running the previous client, keep reporting: the client's wire format is unchanged, and the server still accepts the context they carry.
+- If you also turn on `browser_require_user`, pages rendered before the upgrade carry a context that does not record whether a user was signed in, so their reports are refused and lost until the page is loaded again.
 - Requests without a context now get `403`, including your own tests that post to the endpoint without one.
 - This closes the endpoint to clients that never loaded one of your pages, not to visitors of a page that renders the tag. If your public pages render it, see [Who can send reports](#who-can-send-reports) and consider `browser_require_user`.
 - After a `secret_key_base` rotation, reports from pages rendered before it are refused. Earlier versions recorded them without a user.
