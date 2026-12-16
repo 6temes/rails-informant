@@ -291,7 +291,8 @@ To turn the option on:
 
 1. Set `config.browser_require_user = true`.
 2. Check the source of a signed-in page: it contains `<meta name="informant-browser"`. Check a signed-out page: it does not.
-3. If the signed-in page has no tag, Informant does not see your user. It looks at `RailsInformant::Current.user_context`, then `Current.user`, then Warden. Set `RailsInformant::Current.user_context` in a `before_action`, and only when a user is signed in.
+3. Repeat the signed-in check on a page that also lets signed-out visitors in. Some authentication setups load the session only on pages that require it, so a signed-in user looks signed out there and the page sends nothing.
+4. If a signed-in page has no tag, Informant does not see your user. It looks at `RailsInformant::Current.user_context`, then `Current.user`, then Warden. Load the session on that page, or set `RailsInformant::Current.user_context` in a `before_action`, only when a user is signed in.
 
 An app that gives guests a user record, or sets a user context for them, gets no protection from the option. The signed-out check in step 2 shows it.
 

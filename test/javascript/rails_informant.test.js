@@ -224,6 +224,25 @@ describe('start', () => {
       await settle()
       assert.deepEqual(win.reports().map(it => it.message), ['tagged'])
     })
+
+    test('sends errors queued before the visit to the endpoint of the page that caught them', async () => {
+      const win = createWindow()
+      start(win)
+      throwIn(win, appError())
+      untag(win)
+      await settle()
+      assert.deepEqual(win.fetches.map(it => it.url), ['/informant/browser_reports'])
+    })
+  })
+
+  test('sends errors caught on different pages in separate requests', async () => {
+    const win = createWindow()
+    start(win)
+    throwIn(win, appError('first page'))
+    win.metas['informant-browser'] = 'NEXT PAGE'
+    throwIn(win, appError('second page'))
+    await settle()
+    assert.deepEqual(win.reportRequests().map(({ init }) => JSON.parse(init.body).reports.map(it => it.context)), [['BLOB'], ['NEXT PAGE']])
   })
 
   test('reports a Stimulus wrapper call by the error it carries', async () => {
