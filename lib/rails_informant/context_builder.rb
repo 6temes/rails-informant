@@ -45,8 +45,11 @@ module RailsInformant
       end
 
       def build_user_context(env)
-        ctx = RailsInformant::Current.user_context || detect_current_user(env)
-        ContextFilter.filter(ctx)
+        ContextFilter.filter(unfiltered_user_context(env))
+      end
+
+      def unfiltered_user_context(env)
+        RailsInformant::Current.user_context || detect_current_user(env)
       end
 
       def build_environment_context

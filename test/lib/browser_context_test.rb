@@ -68,6 +68,25 @@ class RailsInformant::BrowserContextTest < ActiveSupport::TestCase
     blobs.each { assert_nil RailsInformant::BrowserContext.verify(it) }
   end
 
+  test "with browser_require_user on, a blank user field the host filters still counts as no user" do
+    RailsInformant.config.browser_require_user = true
+
+    assert_nil generate(user_context: { secret: nil })
+  end
+
+  test "with browser_require_user on, a user whose only field the host filters verifies" do
+    RailsInformant.config.browser_require_user = true
+
+    assert_equal({ "secret" => "[FILTERED]" }, RailsInformant::BrowserContext.verify(generate(user_context: { secret: 7 })).user_context)
+  end
+
+  test "with browser_require_user on, a context rendered for a filtered blank user does not verify" do
+    blob = generate(user_context: { secret: nil })
+    RailsInformant.config.browser_require_user = true
+
+    assert_nil RailsInformant::BrowserContext.verify(blob)
+  end
+
   test "with browser_require_user on, a context for a user rendered over 24 hours ago does not verify" do
     RailsInformant.config.browser_require_user = true
     blob = travel_to(25.hours.ago) { generate }
