@@ -142,6 +142,8 @@ export function start (win) {
   }
 
   const capture = (kind, details) => {
+    const context = meta(document, 'informant-browser')
+    if (!context) return
     const inlineScripts = meta(document, 'informant-browser-inline-scripts') !== 'false'
     if (isNoise(details, location.origin, inlineScripts ? undefined : documentUrls)) return
     const now = Date.now()
@@ -152,7 +154,7 @@ export function start (win) {
     if (!budget.take()) return
     enqueue(buildReport(kind, details, {
       breadcrumbs: crumbs.all(),
-      context: meta(document, 'informant-browser'),
+      context,
       failingRequestId: crumbs.failingRequestId,
       url: location.href
     }))
