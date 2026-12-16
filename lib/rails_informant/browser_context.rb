@@ -21,11 +21,9 @@ module RailsInformant
         }, purpose: PURPOSE)
       end
 
-      # Returns nil for a blob the endpoint must refuse. The message has no
-      # expiry so a long-open tab still supplies its render time and revision,
-      # which keep a stale page from reopening a fixed group; only the identity
-      # parts age out. With browser_require_user on, a context whose identity
-      # is absent or aged out is refused.
+      # The message has no expiry so a long-open tab still supplies its render
+      # time and revision, which keep a stale page from reopening a fixed
+      # group; only the identity parts age out.
       def verify(blob)
         return unless blob.is_a?(String)
 

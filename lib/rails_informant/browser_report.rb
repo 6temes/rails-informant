@@ -4,8 +4,7 @@ module RailsInformant
   # are read, strings are capped and filtered, and identity comes only from
   # the verified render-time context.
   class BrowserReport
-    # What the server vouched for when it rendered the page. The request ID and
-    # user are nil once the identity has aged out.
+    # What the server vouched for when it rendered the page.
     Context = Data.define(:rendered_at, :request_id, :revision, :user_context)
 
     ABORTED_FETCH = "aborted_fetch"
