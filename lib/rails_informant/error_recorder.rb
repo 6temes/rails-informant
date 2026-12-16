@@ -55,7 +55,7 @@ module RailsInformant
         attrs[:severity] = event.severity if %w[error warning info].include?(event.severity)
         return if browser_group_limit_reached?(event.fingerprint)
 
-        record_group(event.fingerprint, attrs, page_rendered_at: context&.rendered_at, browser: true) { browser_report.occurrence_attributes }
+        record_group(event.fingerprint, attrs, page_rendered_at: context.rendered_at, browser: true) { browser_report.occurrence_attributes }
       rescue StandardError => e
         log_capture_failure e
       ensure

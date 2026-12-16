@@ -466,7 +466,7 @@ class RailsInformant::ErrorRecorderBrowserTest < ActiveSupport::TestCase
 
     assert_no_difference -> { RailsInformant::ErrorGroup.count } do
       record_browser("stack" => "    at CartController.connect (https://shop.example/assets/controllers/cart_controller-9e8f7a6b.js:45:3)",
-        context: context(rendered_at: Time.current))
+        context: page_context(rendered_at: Time.current))
     end
 
     assert_equal "unresolved", group.reload.status
@@ -492,7 +492,7 @@ class RailsInformant::ErrorRecorderBrowserTest < ActiveSupport::TestCase
   test "the occurrence carries the page and the client's breadcrumbs, and leaves no server crumbs behind" do
     RailsInformant::BreadcrumbBuffer.current.record category: "sql.active_record", message: "sql"
 
-    record_browser(context: context(request_id: "req-render", revision: "abc1234", user_context: { "id" => 7 }))
+    record_browser(context: page_context(request_id: "req-render", revision: "abc1234", user_context: { "id" => 7 }))
     assert_empty RailsInformant::BreadcrumbBuffer.current.flush
 
     occurrence = RailsInformant::Occurrence.last
@@ -559,7 +559,7 @@ class RailsInformant::ErrorRecorderBrowserTest < ActiveSupport::TestCase
 
     assert_difference -> { RailsInformant::Occurrence.count } => 1 do
       assert_no_enqueued_jobs only: RailsInformant::NotifyJob do
-        record_browser(context: context(rendered_at: 2.hours.ago))
+        record_browser(context: page_context(rendered_at: 2.hours.ago))
       end
     end
 
@@ -573,24 +573,11 @@ class RailsInformant::ErrorRecorderBrowserTest < ActiveSupport::TestCase
     group = RailsInformant::ErrorGroup.last
     group.update_columns status: "resolved", resolved_at: 1.hour.ago, last_occurrence_stored_at: 1.minute.ago
 
-    record_browser(context: context(rendered_at: 25.hours.ago, revision: "abc1234"))
+    record_browser(context: page_context(rendered_at: 25.hours.ago, revision: "abc1234"))
 
     assert_equal "resolved", group.reload.status
     assert_nil RailsInformant::Occurrence.last.user_context
     assert_equal "abc1234", RailsInformant::Occurrence.last.git_sha
-  end
-
-  test "a report without a verified render time cannot reopen a resolved group" do
-    RailsInformant.config.slack_webhook_url = "https://hooks.slack.com/test"
-    record_browser
-    group = RailsInformant::ErrorGroup.last
-    group.update_columns status: "resolved", resolved_at: 1.hour.ago, last_occurrence_stored_at: 1.minute.ago
-
-    assert_no_enqueued_jobs only: RailsInformant::NotifyJob do
-      record_browser(context: nil)
-    end
-
-    assert_equal "resolved", group.reload.status
   end
 
   test "a page rendered after the resolution reopens the group and notifies" do
@@ -600,7 +587,7 @@ class RailsInformant::ErrorRecorderBrowserTest < ActiveSupport::TestCase
     group.update_columns status: "resolved", resolved_at: 1.hour.ago
 
     assert_enqueued_with job: RailsInformant::NotifyJob do
-      record_browser(context: context(rendered_at: 1.minute.ago))
+      record_browser(context: page_context(rendered_at: 1.minute.ago))
     end
 
     assert_equal "unresolved", group.reload.status
@@ -782,11 +769,11 @@ class RailsInformant::ErrorRecorderBrowserTest < ActiveSupport::TestCase
 
   private
 
-  def context(rendered_at: 1.minute.ago, request_id: nil, revision: nil, user_context: nil)
+  def page_context(rendered_at: 1.minute.ago, request_id: nil, revision: nil, user_context: nil)
     RailsInformant::BrowserReport::Context.new(rendered_at:, request_id:, revision:, user_context:)
   end
 
-  def record_browser(context: nil, **overrides)
+  def record_browser(context: page_context, **overrides)
     report = {
       "breadcrumbs" => [ CLIENT_CRUMB ],
       "failing_request_id" => "req-failing",
