@@ -161,6 +161,7 @@ class RailsInformant::BrowserGeneratorTest < Rails::Generators::TestCase
 
     assert_match(/bin\/rails db:migrate/, output)
     assert_match(/[Rr]estart/, output)
+    assert_match(/browser_require_user/, output)
   end
 
   private

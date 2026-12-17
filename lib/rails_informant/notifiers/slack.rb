@@ -77,7 +77,7 @@ module RailsInformant
         end
       end
 
-      # Messages from browser groups are written by anonymous visitors, and
+      # Messages from browser groups are written by visitors, and
       # Slack reads <!channel> and <url|label> in mrkdwn as a ping and a link.
       def escape(text)
         text&.gsub(/[&<>]/, "&" => "&amp;", "<" => "&lt;", ">" => "&gt;")

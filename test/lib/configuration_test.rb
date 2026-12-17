@@ -130,6 +130,17 @@ class RailsInformant::ConfigurationTest < ActiveSupport::TestCase
     ENV.delete("INFORMANT_BROWSER_INLINE_SCRIPTS")
   end
 
+  test "browser_require_user defaults to false" do
+    assert_equal false, RailsInformant::Configuration.new.browser_require_user
+  end
+
+  test "browser_require_user reads true from ENV" do
+    ENV["INFORMANT_BROWSER_REQUIRE_USER"] = "true"
+    assert_equal true, RailsInformant::Configuration.new.browser_require_user
+  ensure
+    ENV.delete("INFORMANT_BROWSER_REQUIRE_USER")
+  end
+
   test "browser_new_group_limit defaults to 50" do
     assert_equal 50, RailsInformant::Configuration.new.browser_new_group_limit
   end

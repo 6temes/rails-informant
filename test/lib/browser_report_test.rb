@@ -58,11 +58,11 @@ class RailsInformant::BrowserReportTest < ActiveSupport::TestCase
     assert_equal Rails.env.to_s, attrs[:environment_context][:rails_env]
   end
 
-  test "without a verified context the occurrence has no user, revision or rendering request" do
-    attrs = build.occurrence_attributes
+  test "a context whose identity aged out sets the revision but no user or rendering request" do
+    attrs = build(context: page_context(rendered_at: 25.hours.ago, revision: "abc1234")).occurrence_attributes
 
     assert_nil attrs[:user_context]
-    assert_nil attrs[:git_sha]
+    assert_equal "abc1234", attrs[:git_sha]
     assert_nil attrs[:request_id]
   end
 
@@ -183,7 +183,11 @@ class RailsInformant::BrowserReportTest < ActiveSupport::TestCase
 
   private
 
-  def build(context: nil, **overrides)
+  def page_context(rendered_at: 1.minute.ago, request_id: nil, revision: nil, user_context: nil)
+    RailsInformant::BrowserReport::Context.new(rendered_at:, request_id:, revision:, user_context:)
+  end
+
+  def build(context: page_context, **overrides)
     report = {
       "breadcrumbs" => [],
       "failing_request_id" => "req-failing",

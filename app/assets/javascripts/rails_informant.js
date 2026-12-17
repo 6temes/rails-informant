@@ -103,6 +103,8 @@ export function start (win) {
   const state = win.__railsInformant
   let bytes = 0
   let queue = []
+  // The page that caught the queued reports: a Turbo visit can replace its tags before the queue is sent.
+  let queuedFor
   let timer
 
   const path = href => {
@@ -116,13 +118,14 @@ export function start (win) {
     clearTimeout(timer)
     if (!queue.length) return
     const body = JSON.stringify({ v: 1, reports: queue })
+    const { url } = queuedFor
     queue = []
     bytes = 0
     if (chooseTransport(trigger, navigator) === 'beacon') {
-      navigator.sendBeacon(endpoint(), new Blob([body], { type: 'text/plain' }))
+      navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }))
     } else {
       // A failed send must not surface as an unhandled rejection, which would be reported in turn.
-      send.call(win, endpoint(), {
+      send.call(win, url, {
         body,
         credentials: 'same-origin',
         headers: { 'Content-Type': 'text/plain' },
@@ -132,9 +135,12 @@ export function start (win) {
     }
   }
 
+  // The endpoint refuses a whole batch when one context fails, so a batch holds one page's reports.
   const enqueue = report => {
     const size = new TextEncoder().encode(JSON.stringify(report)).length + 1
+    if (queue.length && queuedFor.context !== report.context) flush('page')
     if (queue.length && (bytes + size > MAX_BODY || queue.length >= MAX_REPORTS)) flush('size')
+    if (!queue.length) queuedFor = { context: report.context, url: endpoint() }
     queue.push(report)
     bytes += size
     clearTimeout(timer)
@@ -142,6 +148,8 @@ export function start (win) {
   }
 
   const capture = (kind, details) => {
+    const context = meta(document, 'informant-browser')
+    if (!context) return
     const inlineScripts = meta(document, 'informant-browser-inline-scripts') !== 'false'
     if (isNoise(details, location.origin, inlineScripts ? undefined : documentUrls)) return
     const now = Date.now()
@@ -152,7 +160,7 @@ export function start (win) {
     if (!budget.take()) return
     enqueue(buildReport(kind, details, {
       breadcrumbs: crumbs.all(),
-      context: meta(document, 'informant-browser'),
+      context,
       failingRequestId: crumbs.failingRequestId,
       url: location.href
     }))

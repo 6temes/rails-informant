@@ -187,6 +187,64 @@ describe('start', () => {
     assert.equal(win.reports()[0].context, 'RENEWED')
   })
 
+  describe('after a visit to a page without the tag', () => {
+    const untag = win => {
+      const saved = { ...win.metas }
+      for (const name of Object.keys(win.metas)) delete win.metas[name]
+      return () => Object.assign(win.metas, saved)
+    }
+
+    test('sends nothing', async () => {
+      const win = createWindow()
+      start(win)
+      untag(win)
+      throwIn(win, appError())
+      await settle()
+      assert.deepEqual([win.fetches.length, win.beacons.length], [0, 0])
+    })
+
+    test('a dropped error does not enter the dedupe window', async () => {
+      const win = createWindow()
+      start(win)
+      const retag = untag(win)
+      throwIn(win, appError())
+      retag()
+      throwIn(win, appError())
+      await settle()
+      assert.deepEqual(win.reports().map(it => it.context), [win.metas['informant-browser']])
+    })
+
+    test('dropped errors do not spend the budget', async () => {
+      const win = createWindow()
+      start(win)
+      const retag = untag(win)
+      for (let i = 1; i <= 11; i++) throwIn(win, appError(`boom ${i}`))
+      retag()
+      throwIn(win, appError('tagged'))
+      await settle()
+      assert.deepEqual(win.reports().map(it => it.message), ['tagged'])
+    })
+
+    test('sends errors queued before the visit to the endpoint of the page that caught them', async () => {
+      const win = createWindow()
+      start(win)
+      throwIn(win, appError())
+      untag(win)
+      await settle()
+      assert.deepEqual(win.fetches.map(it => it.url), ['/informant/browser_reports'])
+    })
+  })
+
+  test('sends errors caught on different pages in separate requests', async () => {
+    const win = createWindow()
+    start(win)
+    throwIn(win, appError('first page'))
+    win.metas['informant-browser'] = 'NEXT PAGE'
+    throwIn(win, appError('second page'))
+    await settle()
+    assert.deepEqual(win.reportRequests().map(({ init }) => JSON.parse(init.body).reports.map(it => it.context)), [['BLOB'], ['NEXT PAGE']])
+  })
+
   test('reports a Stimulus wrapper call by the error it carries', async () => {
     const win = createWindow()
     start(win)

@@ -4,9 +4,7 @@ module RailsInformant
   # are read, strings are capped and filtered, and identity comes only from
   # the verified render-time context.
   class BrowserReport
-    # What the server vouched for when it rendered the page. Any field may be
-    # nil, and the whole context is nil when the page sent none or it failed
-    # verification.
+    # What the server vouched for when it rendered the page.
     Context = Data.define(:rendered_at, :request_id, :revision, :user_context)
 
     ABORTED_FETCH = "aborted_fetch"
@@ -71,10 +69,10 @@ module RailsInformant
         breadcrumbs:,
         environment_context: ContextBuilder.build_environment_context,
         failing_request_id: string(report["failing_request_id"]).first(MAX_REQUEST_ID_LENGTH).presence,
-        git_sha: context&.revision,
+        git_sha: context.revision,
         request_context: ContextFilter.filter(ip: remote_ip, url: page_url && ContextBuilder.filtered_url(page_url), user_agent:),
-        request_id: context&.request_id,
-        user_context: ContextFilter.filter(context&.user_context)
+        request_id: context.request_id,
+        user_context: ContextFilter.filter(context.user_context)
       }
     end
 
