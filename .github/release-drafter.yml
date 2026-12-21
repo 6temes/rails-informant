@@ -2,7 +2,7 @@ name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
 template: |
   $CHANGES
-change-template: "- $TITLE ($NUMBERS)"
+pr-template: "- $CHANGE_TITLE ($PR_NUMBERS)"
 group-changes:
   - pattern: '/^Bump the (?<group>.+?) group(?: across \d+ director(?:y|ies))? with \d+ updates?$/'
     title-template: "Bump the $GROUP group"
